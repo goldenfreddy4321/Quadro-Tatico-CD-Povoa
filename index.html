@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CD Póvoa - Tactical Board v10</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap');
+
+        /* --- BASE --- */
+        body {
+            background-color: #020617; color: white;
+            font-family: 'Inter', sans-serif;
+            overflow: hidden; touch-action: none; user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* --- ECRÃS --- */
+        .screen {
+            position: absolute; inset: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column;
+            background: #0f172a; z-index: 50; transition: transform 0.3s ease;
+        }
+        .screen.hidden { transform: translateX(100%); pointer-events: none; }
+        .screen.active { transform: translateX(0); pointer-events: auto; }
+
+        /* --- MENU --- */
+        #menu-screen { align-items: center; justify-content: center; background: linear-gradient(135deg, #020617 0%, #1e293b 100%); }
+        .card-btn {
+            background: #1e293b; border: 2px solid #334155; border-radius: 16px;
+            padding: 20px; margin: 10px; width: 280px; cursor: pointer; text-align: center;
+            display: flex; flex-direction: column; align-items: center; transition: all 0.1s;
+        }
+        .card-btn:active { transform: scale(0.97); border-color: #fbbf24; }
+
+        /* --- QUADRO --- */
+        header {
+            height: 50px; background: #1e293b; border-bottom: 2px solid #fbbf24;
+            display: flex; align-items: center; justify-content: space-between; padding: 0 15px; z-index: 60;
+        }
+        footer {
+            height: 60px; background: #0f172a; border-top: 1px solid #333;
+            display: flex; justify-content: space-around; align-items: center; z-index: 60;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        /* --- CAMPO --- */
+        main { flex: 1; position: relative; overflow: hidden; background: #14532d; display: flex; align-items: center; justify-content: center; }
+        
+        #pitch {
+            position: relative; background: #22c55e;
+            box-shadow: 0 0 40px rgba(0,0,0,0.8);
+            transition: width 0.3s, height 0.3s;
+        }
+
+        /* LAYERS */
+        .layer { position: absolute; inset: 0; width: 100%; height: 100%; }
+        #layer-pattern { 
+            background-image: repeating-linear-gradient(to bottom, transparent, transparent 50px, rgba(0,0,0,0.05) 50px, rgba(0,0,0,0.05) 100px); 
+            pointer-events: none; 
+        }
+        #layer-lines { pointer-events: none; }
+        
+        /* INTERAÇÃO */
+        #layer-draw { z-index: 15; pointer-events: none; } 
+        #layer-draw.active { z-index: 50; pointer-events: auto; cursor: crosshair; } 
+        #layer-draw.eraser { z-index: 50; pointer-events: auto; cursor: none; }
+        #layer-tokens { z-index: 20; pointer-events: auto; }
+
+        /* CURSOR BORRACHA */
+        #eraser-cursor {
+            position: absolute; width: 40px; height: 40px;
+            border: 3px solid white; background: rgba(255,255,255,0.3);
+            border-radius: 50%; pointer-events: none; display: none; z-index: 100;
+            transform: translate(-50%, -50%); box-shadow: 0 0 5px black;
+        }
+
+        /* --- JOGADORES --- */
+        .token {
+            position: absolute; width: 38px; height: 38px;
+            border-radius: 50%; border: 2px solid white;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 900; font-size: 12px; color: #1e3a8a;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.4);
+            cursor: grab; transform: translate(-50%, -50%);
+        }
+        .token:active { transform: translate(-50%, -50%) scale(1.15); z-index: 40; }
+        
+        .token.gk { background: #ef4444; color: white; }
+        .token.def { background: #3b82f6; color: white; border-color: #1d4ed8; }
+        .token.med { background: #22c55e; color: white; border-color: #15803d; }
+        .token.ava { background: #fbbf24; color: black; border-color: #b45309; }
+
+        .token-name {
+            position: absolute; bottom: -16px; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.85); color: white; padding: 2px 5px;
+            border-radius: 4px; font-size: 9px; white-space: nowrap; pointer-events: none;
+        }
+        .token-remove {
+            position: absolute; top: -8px; right: -8px; width: 16px; height: 16px;
+            background: #ef4444; color: white; border: 1px solid white; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 10px; font-weight: bold; cursor: pointer; z-index: 45;
+        }
+
+        /* --- SIDEBAR --- */
+        #sidebar {
+            width: 240px; background: #1e293b; border-left: 1px solid #334155;
+            display: flex; flex-direction: column; z-index: 60;
+            position: absolute; right: 0; top: 0; bottom: 0;
+            transition: transform 0.2s;
+        }
+        #sidebar.closed { transform: translateX(100%); }
+        .roster-item {
+            padding: 10px; margin: 4px 8px; background: #334155; border-radius: 6px;
+            display: flex; justify-content: space-between; align-items: center; cursor: pointer;
+            border-left: 3px solid transparent;
+        }
+        .roster-item.on-pitch { background: #0f172a; border-left-color: #22c55e; }
+        .roster-item.on-pitch .name { color: #22c55e; font-weight: bold; }
+        .check { display: none; }
+        .roster-item.on-pitch .check { display: block; color: #22c55e; }
+
+        /* --- TOOLS --- */
+        .tool-btn {
+            background: none; border: none; color: #64748b;
+            display: flex; flex-direction: column; align-items: center;
+            font-size: 9px; gap: 4px; width: 50px;
+        }
+        .tool-btn.active { color: #fbbf24; }
+        
+        /* TOAST */
+        #toast {
+            position: absolute; bottom: 80px; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.9); color: white; padding: 10px 20px;
+            border-radius: 20px; font-size: 12px; font-weight: bold; opacity: 0;
+            pointer-events: none; transition: opacity 0.3s; z-index: 100; border: 1px solid #fbbf24;
+        }
+        #toast.show { opacity: 1; }
+
+    </style>
+</head>
+<body>
+
+    <!-- ASSETS -->
+    <img id="badge-img" src="image_b26ca7.png" style="display:none" onerror="this.dataset.err='1'">
+
+    <div id="app">
+        <!-- MENU -->
+        <div id="menu-screen" class="screen active">
+            <div class="flex flex-col items-center w-full p-4">
+                <img src="image_b26ca7.png" class="w-28 h-28 mb-4 object-contain drop-shadow-xl" onerror="this.style.display='none'">
+                <h1 class="text-4xl font-black text-yellow-400 uppercase italic mb-1 text-center">CD Póvoa</h1>
+                <p class="text-gray-500 mb-8 text-xs tracking-[0.3em] uppercase font-bold">Quadro Tático</p>
+
+                <div class="flex flex-col md:flex-row gap-4">
+                    <div class="card-btn" onclick="App.start('7')">
+                        <i data-lucide="users" size="32" class="text-yellow-400 mb-2"></i>
+                        <h2 class="text-2xl font-bold text-white">Futebol 7</h2>
+                        <p class="text-xs text-gray-400 mt-1">Mister Pedro Teixeira</p>
+                    </div>
+                    <div class="card-btn" onclick="App.start('11')">
+                        <i data-lucide="layout" size="32" class="text-yellow-400 mb-2"></i>
+                        <h2 class="text-2xl font-bold text-white">Futebol 11</h2>
+                        <p class="text-xs text-gray-400 mt-1">Mister Tiago Helena</p>
+                    </div>
+                </div>
+                
+                <div class="mt-10 text-center text-[10px] text-gray-600">
+                    <p class="font-bold mb-1">Versão 1.0</p><br>
+                    <p class="font-bold mb-1">Nota: Esta é uma versão Beta. Pode conter alguns bugs inesperados. FORÇA POVOA!!!</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- QUADRO -->
+        <div id="board-screen" class="screen hidden">
+            <header>
+                <div class="flex items-center gap-3">
+                    <button onclick="App.exit()" class="p-2 text-gray-400 hover:text-white rounded hover:bg-slate-800">
+                        <i data-lucide="arrow-left"></i>
+                    </button>
+                    <div>
+                        <h1 id="lbl-title" class="font-bold text-yellow-400 text-sm leading-none">FUTEBOL</h1>
+                        <p id="lbl-coach" class="text-[10px] text-gray-500 uppercase">Mister</p>
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <button class="bg-green-600 text-white px-3 py-1 rounded text-[10px] font-bold flex items-center gap-1" onclick="Storage.save()"><i data-lucide="save" size="12"></i> GRAVAR</button>
+                    <button class="bg-blue-600 text-white px-3 py-1 rounded text-[10px] font-bold flex items-center gap-1" onclick="Storage.load()"><i data-lucide="download" size="12"></i> CARREGAR</button>
+                    <button onclick="UI.toggleSidebar()" class="p-2 bg-slate-700 rounded text-white ml-1 hover:bg-slate-600">
+                        <i data-lucide="list" size="18"></i>
+                    </button>
+                </div>
+            </header>
+
+            <main>
+                <div id="pitch-wrapper">
+                    <!-- O Campo -->
+                    <div id="pitch">
+                        <div id="layer-pattern" class="layer"></div>
+                        <svg id="layer-lines" class="layer" width="100%" height="100%"></svg>
+                        
+                        <!-- Jogadores -->
+                        <div id="layer-tokens" class="layer"></div>
+
+                        <!-- Desenho -->
+                        <canvas id="layer-draw" class="layer"></canvas>
+                        
+                        <!-- Cursor -->
+                        <div id="eraser-cursor"></div>
+                    </div>
+                </div>
+
+                <!-- Sidebar -->
+                <div id="sidebar" class="closed">
+                    <div class="p-3 bg-slate-900 font-bold text-[10px] uppercase text-gray-400 border-b border-slate-700 flex justify-between items-center px-4">
+                        <span>Plantel</span>
+                        <button onclick="UI.toggleSidebar()" class="text-red-400 hover:text-red-300"><i data-lucide="x" size="14"></i></button>
+                    </div>
+                    <div id="roster-list" class="flex-1 overflow-y-auto p-1 custom-scroll"></div>
+                </div>
+            </main>
+
+            <footer>
+                <button class="tool-btn active" id="btn-move" onclick="Tools.set('move')">
+                    <i data-lucide="move"></i> Mover
+                </button>
+                <button class="tool-btn" id="btn-draw" onclick="Tools.set('draw')">
+                    <i data-lucide="pen-tool"></i> Caneta
+                </button>
+                <button class="tool-btn" id="btn-eraser" onclick="Tools.set('eraser')">
+                    <i data-lucide="eraser"></i> Borracha
+                </button>
+                <button class="tool-btn" onclick="Tools.clear()">
+                    <i data-lucide="x-square"></i> Limpar Risco
+                </button>
+                <div class="w-px h-6 bg-gray-700"></div>
+                <button class="tool-btn text-red-500" onclick="Board.clearAll()">
+                    <i data-lucide="trash-2"></i> Vazio
+                </button>
+            </footer>
+        </div>
+    </div>
+
+    <div id="toast">Mensagem</div>
+
+    <script>
+        // DADOS
+        const ROSTER = [
+            { id: 24, n: "Gonçalo A.", p: "GK", num: 24 }, { id: 1, n: "Mário", p: "GK", num: 1 },
+            { id: 99, n: "Ângelo", p: "GK", num: 99 }, { id: 25, n: "Mohamed", p: "GK", num: 25 },
+            { id: 2, n: "Izaqueu", p: "DEF", num: 2 }, { id: 5, n: "Kenilson", p: "DEF", num: 5 },
+            { id: 15, n: "Bazildo", p: "DEF", num: 15 }, { id: 18, n: "Tiago H.", p: "DEF", num: 18 },
+            { id: 28, n: "Ruben M.", p: "DEF", num: 28 }, { id: 3, n: "Reyner", p: "MED", num: 3 },
+            { id: 4, n: "Ricardo O.", p: "MED", num: 4 }, { id: 6, n: "Leandro M.", p: "MED", num: 6 },
+            { id: 7, n: "Thiago L.", p: "MED", num: 7 }, { id: 8, n: "Cleber", p: "MED", num: 8 },
+            { id: 9, n: "Hércules", p: "MED", num: 9 }, { id: 11, n: "Rubens C.", p: "MED", num: 11 },
+            { id: 13, n: "Tomás R.", p: "MED", num: 13 }, { id: 16, n: "Daniel S.", p: "MED", num: 16 },
+            { id: 17, n: "Derikson", p: "MED", num: 17 }, { id: 19, n: "Miguel S.", p: "MED", num: 19 },
+            { id: 20, n: "Cleiton", p: "MED", num: 20 }, { id: 21, n: "Paulo X.", p: "MED", num: 21 },
+            { id: 22, n: "Flávio F.", p: "MED", num: 22 }, { id: 26, n: "Celso", p: "MED", num: 26 },
+            { id: 42, n: "Jeovany", p: "MED", num: 42 }, { id: 10, n: "Cláudio S.", p: "AVA", num: 10 },
+            { id: 12, n: "Samuel P.", p: "AVA", num: 12 }, { id: 80, n: "Pedro T.", p: "AVA", num: 80 }
+        ];
+
+        const MODES = {
+            '7': { title: "FUTEBOL 7", coach: "Pedro Teixeira", w: 600, h: 800, lines: 'simple', limit: 7 },
+            '11': { title: "FUTEBOL 11", coach: "Tiago Helena", w: 750, h: 1000, lines: 'full', limit: 11 }
+        };
+
+        // CORE
+        const App = {
+            mode: null,
+            init() { lucide.createIcons(); Tools.init(); },
+            start(m) {
+                this.mode = m;
+                const cfg = MODES[m];
+                document.getElementById('lbl-title').innerText = cfg.title;
+                document.getElementById('lbl-coach').innerText = "Mister " + cfg.coach;
+                const p = document.getElementById('pitch');
+                p.style.width = cfg.w + 'px'; p.style.height = cfg.h + 'px';
+                
+                Board.drawLines(cfg.lines);
+                Board.clearAll();
+                
+                document.getElementById('menu-screen').classList.remove('active');
+                document.getElementById('menu-screen').classList.add('hidden');
+                document.getElementById('board-screen').classList.remove('hidden');
+                document.getElementById('board-screen').classList.add('active');
+                
+                setTimeout(Tools.resize, 200);
+            },
+            exit() {
+                document.getElementById('board-screen').classList.remove('active');
+                document.getElementById('board-screen').classList.add('hidden');
+                document.getElementById('menu-screen').classList.remove('hidden');
+                document.getElementById('menu-screen').classList.add('active');
+            }
+        };
+
+        // BOARD
+        const Board = {
+            activeIDs: [],
+            
+            drawLines(type) {
+                const svg = document.getElementById('layer-lines');
+                const c = "rgba(255,255,255,0.8)";
+                let h = `<rect x="0" y="0" width="100%" height="100%" stroke="${c}" stroke-width="2" fill="none"/><line x1="0" y1="50%" x2="100%" y2="50%" stroke="${c}" stroke-width="2"/><circle cx="50%" cy="50%" r="50" stroke="${c}" stroke-width="2" fill="none"/>`;
+                if(type==='simple') {
+                    // Areas simples Fut 7
+                    h+=`<rect x="15%" y="0" width="70%" height="15%" stroke="${c}" stroke-width="2" fill="none"/><rect x="15%" y="85%" width="70%" height="15%" stroke="${c}" stroke-width="2" fill="none"/><circle cx="50%" cy="12%" r="2" fill="${c}"/><circle cx="50%" cy="88%" r="2" fill="${c}"/>`;
+                } else {
+                    // Areas detalhadas Fut 11
+                    h+=`<rect x="20%" y="0" width="60%" height="16%" stroke="${c}" stroke-width="2" fill="none"/><rect x="36%" y="0" width="28%" height="6%" stroke="${c}" stroke-width="2" fill="none"/>`;
+                    h+=`<rect x="20%" y="84%" width="60%" height="16%" stroke="${c}" stroke-width="2" fill="none"/><rect x="36%" y="94%" width="28%" height="6%" stroke="${c}" stroke-width="2" fill="none"/>`;
+                    h+=`<path d="M 40% 16% Q 50% 22% 60% 16%" stroke="${c}" fill="none" stroke-width="2"/><path d="M 40% 84% Q 50% 78% 60% 84%" stroke="${c}" fill="none" stroke-width="2"/>`;
+                    h+=`<circle cx="50%" cy="11%" r="2" fill="${c}"/><circle cx="50%" cy="89%" r="2" fill="${c}"/>`;
+                }
+                svg.innerHTML = h;
+            },
+
+            clearAll() {
+                document.getElementById('layer-tokens').innerHTML = '';
+                this.activeIDs = [];
+                Tools.clear();
+                UI.renderList();
+            },
+
+            toggle(id) {
+                if(this.activeIDs.includes(id)) {
+                    this.remove(id);
+                } else {
+                    const limit = MODES[App.mode].limit;
+                    if(this.activeIDs.length >= limit) { Storage.msg(`Limite de ${limit} atingido!`); return; }
+                    const p = ROSTER.find(x => x.id === id);
+                    if(p) this.spawn(p);
+                }
+                UI.renderList();
+            },
+
+            spawn(p, lx, ly) {
+                const el = document.createElement('div');
+                let cls='med'; if(p.p==='GK')cls='gk'; if(p.p==='DEF')cls='def'; if(p.p==='AVA')cls='ava';
+                el.className = `token ${cls}`; el.id = `token-${p.id}`;
+                el.innerText = p.num;
+                el.innerHTML += `
+                    <div class="token-remove" onpointerdown="event.stopPropagation(); Board.remove(${p.id})">×</div>
+                    <div class="token-name">${p.n}</div>
+                `;
+                
+                const pitch = document.getElementById('pitch');
+                const x = lx !== undefined ? lx * pitch.offsetWidth : pitch.offsetWidth/2;
+                const y = ly !== undefined ? ly * pitch.offsetHeight : pitch.offsetHeight/2;
+                el.style.left = x + 'px'; el.style.top = y + 'px';
+
+                Board.drag(el);
+                document.getElementById('layer-tokens').appendChild(el);
+                this.activeIDs.push(p.id);
+            },
+
+            remove(id) {
+                const el = document.getElementById(`token-${id}`);
+                if(el) el.remove();
+                this.activeIDs = this.activeIDs.filter(x => x !== id);
+                UI.renderList();
+            },
+
+            drag(el) {
+                let isDown = false;
+                const start = (e) => {
+                    if(Tools.mode !== 'move') return;
+                    if(e.target.classList.contains('token-remove')) return;
+                    isDown = true; e.stopPropagation();
+                };
+                const move = (e) => {
+                    if(!isDown) return;
+                    const t = e.touches ? e.touches[0] : e;
+                    const rect = document.getElementById('pitch').getBoundingClientRect();
+                    el.style.left = (t.clientX - rect.left) + 'px';
+                    el.style.top = (t.clientY - rect.top) + 'px';
+                };
+                const end = () => isDown = false;
+
+                el.addEventListener('mousedown', start); window.addEventListener('mousemove', move); window.addEventListener('mouseup', end);
+                el.addEventListener('touchstart', start, {passive:false}); window.addEventListener('touchmove', move, {passive:false}); window.addEventListener('touchend', end);
+            }
+        };
+
+        // TOOLS (CORRIGIDO Z-INDEX)
+        const Tools = {
+            mode: 'move', canvas: null, ctx: null, cursor: null,
+            init() {
+                this.canvas = document.getElementById('layer-draw');
+                this.ctx = this.canvas.getContext('2d');
+                this.cursor = document.getElementById('eraser-cursor');
+                let drawing = false;
+                let lx=0, ly=0;
+
+                const getPos = (e) => {
+                    const r = this.canvas.getBoundingClientRect();
+                    const t = e.touches ? e.touches[0] : e;
+                    return { x: t.clientX - r.left, y: t.clientY - r.top };
+                };
+
+                const start = (e) => {
+                    if(this.mode === 'move') return;
+                    drawing = true;
+                    const p = getPos(e); lx = p.x; ly = p.y;
+                    this.ctx.beginPath(); this.ctx.moveTo(lx, ly);
+                    
+                    if(this.mode === 'eraser') {
+                        this.cursor.style.display = 'block';
+                        this.cursor.style.left = p.x + 'px'; this.cursor.style.top = p.y + 'px';
+                    }
+                };
+                
+                const move = (e) => {
+                    const p = getPos(e);
+                    if(this.mode === 'eraser') {
+                        this.cursor.style.left = p.x + 'px'; this.cursor.style.top = p.y + 'px';
+                    }
+                    if(!drawing) return;
+                    e.preventDefault();
+                    
+                    this.ctx.lineTo(p.x, p.y);
+                    this.ctx.lineCap = 'round'; this.ctx.lineJoin = 'round';
+
+                    if(this.mode === 'draw') {
+                        this.ctx.globalCompositeOperation = 'source-over';
+                        this.ctx.strokeStyle = '#facc15'; this.ctx.lineWidth = 4;
+                    } else {
+                        this.ctx.globalCompositeOperation = 'destination-out';
+                        this.ctx.lineWidth = 40;
+                    }
+                    this.ctx.stroke();
+                };
+
+                const end = () => { drawing = false; this.ctx.beginPath(); this.cursor.style.display = 'none'; };
+
+                this.canvas.addEventListener('mousedown', start); window.addEventListener('mousemove', move); window.addEventListener('mouseup', end);
+                this.canvas.addEventListener('touchstart', start, {passive: false}); window.addEventListener('touchmove', move, {passive: false}); window.addEventListener('touchend', end);
+            },
+            set(m) {
+                this.mode = m;
+                document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+                document.getElementById('btn-'+m).classList.add('active');
+                
+                const cvs = document.getElementById('layer-draw');
+                cvs.className = 'layer'; // reset classes
+                this.cursor.style.display = 'none';
+
+                if(m === 'draw') cvs.classList.add('active');   // Adds pointer-events: auto
+                if(m === 'eraser') cvs.classList.add('eraser'); // Adds pointer-events: auto
+            },
+            resize() {
+                const p = document.getElementById('pitch');
+                Tools.canvas.width = p.offsetWidth; Tools.canvas.height = p.offsetHeight;
+            },
+            clear() { this.ctx.clearRect(0,0,this.canvas.width, this.canvas.height); }
+        };
+
+        // UI & STORAGE
+        const UI = {
+            renderList() {
+                const l = document.getElementById('roster-list'); l.innerHTML='';
+                const s = [...ROSTER].sort((a,b)=> { const o={GK:1,DEF:2,MED:3,AVA:4}; return o[a.p]-o[b.p] });
+                s.forEach(p => {
+                    const on = Board.activeIDs.includes(p.id);
+                    const d = document.createElement('div');
+                    d.className = `roster-item ${on?'on-pitch':''}`;
+                    let c='bg-slate-500'; if(p.p==='GK')c='bg-red-500'; if(p.p==='DEF')c='bg-blue-500'; if(p.p==='MED')c='bg-green-500'; if(p.p==='AVA')c='bg-yellow-500 text-black';
+                    d.innerHTML = `<div class="flex items-center gap-2"><span class="text-[9px] font-bold px-1 rounded ${c} w-8 text-center text-white">${p.p}</span><span class="text-xs text-white name">${p.n}</span></div><i data-lucide="check" size="14" class="check"></i>`;
+                    d.onclick = () => Board.toggle(p.id);
+                    l.appendChild(d);
+                });
+                lucide.createIcons();
+            },
+            toggleSidebar() { document.getElementById('sidebar').classList.toggle('closed'); }
+        };
+
+        const Storage = {
+            save() {
+                const tokens = Array.from(document.querySelectorAll('.token'));
+                const p = document.getElementById('pitch');
+                const data = tokens.map(t => ({ id: parseInt(t.id.split('-')[1]), x: parseFloat(t.style.left)/p.offsetWidth, y: parseFloat(t.style.top)/p.offsetHeight }));
+                const draw = document.getElementById('layer-draw').toDataURL();
+                try { localStorage.setItem(`povoa_${App.mode}`, JSON.stringify({p:data, d:draw})); Storage.msg("Guardado!"); } catch(e){ Storage.msg("Erro ao guardar"); }
+            },
+            load() {
+                const json = localStorage.getItem(`povoa_${App.mode}`);
+                if(!json) { Storage.msg("Vazio"); return; }
+                const d = JSON.parse(json);
+                Board.clearAll();
+                d.p.forEach(i => { const p=ROSTER.find(r=>r.id===i.id); if(p) { Board.spawn(p, i.x, i.y); Board.activeIDs.push(p.id); } });
+                if(d.d) {
+                    const img = new Image(); img.onload = () => document.getElementById('layer-draw').getContext('2d').drawImage(img,0,0);
+                    img.src = d.d;
+                }
+                UI.renderList();
+                Storage.msg("Carregado!");
+            },
+            msg(txt) { const t = document.getElementById('toast'); t.innerText=txt; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'), 2000); }
+        };
+
+        App.init();
+    </script>
+</body>
+</html>
